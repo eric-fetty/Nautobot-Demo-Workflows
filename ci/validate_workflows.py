@@ -69,6 +69,16 @@ def load_plugin(plugin_src: Path):
     return normalize, reserved_key_errors, validate
 
 
+def phase_steps(canonical: dict):
+    """Yield every step in the three phases, including steps inside action blocks."""
+    for phase in ("pre_actions", "actions", "post_actions"):
+        for item in canonical.get(phase) or []:
+            if isinstance(item, dict) and "block" in item and "type" not in item:
+                yield from (step for step in item.get("steps") or [] if isinstance(step, dict))
+            else:
+                yield item
+
+
 def script_exists(script: str) -> bool:
     if not script:
         return False
@@ -103,11 +113,7 @@ def main() -> int:
         errors = [str(err) for err in reserved_key_errors(definition)]
         canonical = normalize(definition)
         errors.extend(str(err) for err in validate(canonical, enforce_policy=False, check_scripts=False))
-        for action in (
-            list(canonical.get("pre_actions") or [])
-            + list(canonical.get("actions") or [])
-            + list(canonical.get("post_actions") or [])
-        ):
+        for action in phase_steps(canonical):
             if action.get("type") == "nautobot":
                 script = action.get("script") or ""
                 if not script_exists(script):
