@@ -30,4 +30,4 @@ The checks use what Nautobot knows about the switch. A real workflow would colle
 
 ## Next
 
-You have walked the example ladder. In the plugin docs, continue with the tutorial-only topics: Git sync and publish, Preview run, Run Again, run history and cancel, the time-savings dashboard, permissions, and new scripts from the builder.
+[14. Assign a point of contact](14-assign-point-of-contact.md) groups inputs and steps: an input group that appears only for **Create New Contact**, and an action block that runs only when Apply is on.

@@ -1,0 +1,97 @@
+---
+key: 14-assign-point-of-contact
+name: "14. Assign a point of contact"
+description: >
+  Pick a device and its point of contact, or choose Create New Contact to
+  enter a new one in a group that appears only then. The run plans the
+  assignment first. The Apply changes block runs only when Apply is on,
+  and then creates the new contact if needed and records the assignment.
+category: Examples
+manual_duration_minutes: 10
+inputs:
+  - key: location
+    label: Location
+    type: object
+    model: dcim.Location
+    required: true
+    filter:
+      query:
+        status__name: Active
+  - key: device
+    label: Device
+    type: object
+    model: dcim.Device
+    required: true
+    depends_on: ["location"]
+    filter:
+      query:
+        location: "{{ inputs.location.id }}"
+  - key: contact
+    label: Point of contact
+    type: object
+    model: extras.Contact
+    required: true
+    help_text: Pick an existing contact, or choose Create New Contact.
+  - group: New contact
+    when: "{{ inputs.contact == '__create__' }}"
+    inputs:
+      - key: new_contact_name
+        label: Name
+        type: string
+        required: true
+        placeholder: Taylor Morgan
+      - key: new_contact_email
+        label: Email
+        type: string
+        placeholder: taylor.morgan@example.com
+  - key: apply
+    label: Apply these changes in Nautobot
+    type: boolean
+    default: false
+    help_text: Leave off to only plan. Turn on to create the new contact if needed and add a note on the device.
+pre_actions:
+  - type: nautobot
+    name: check_reachable
+    label: Check the device is reachable
+    script: scripts/check_reachability.py
+    with:
+      device: "{{ inputs.device.id }}"
+      attempts: 3
+actions:
+  - type: nautobot
+    name: plan_contact
+    label: Plan the point of contact
+    script: scripts/plan_contact_assignment.py
+    with:
+      device: "{{ inputs.device.id }}"
+      contact: "{{ inputs.contact }}"
+      new_contact_name: "{{ inputs.new_contact_name }}"
+      new_contact_email: "{{ inputs.new_contact_email }}"
+  - block: Apply changes
+    when: "{{ inputs.apply }}"
+    steps:
+      - type: nautobot
+        name: create_contact
+        label: Create the new contact
+        script: scripts/create_contact.py
+        when: "{{ inputs.contact == '__create__' }}"
+        with:
+          name: "{{ inputs.new_contact_name }}"
+          email: "{{ inputs.new_contact_email }}"
+      - type: nautobot
+        name: assign_contact
+        label: Record the point of contact on the device
+        script: scripts/assign_contact.py
+        when: "{{ inputs.contact != '__create__' or (results.create_contact is defined and results.create_contact.status == 'success') }}"
+        with:
+          device: "{{ inputs.device.id }}"
+          contact: "{{ results.create_contact.return_value.id if inputs.contact == '__create__' and results.create_contact is defined and results.create_contact.return_value is mapping else inputs.contact }}"
+post_actions:
+  - type: nautobot
+    name: summarize
+    label: Summarize the run
+    script: scripts/summarize_contact_assignment.py
+    with:
+      device: "{{ inputs.device.id }}"
+      planned: "{{ results.plan_contact.return_value.contact if results.plan_contact is defined and results.plan_contact.return_value is mapping else '' }}"
+      applied: "{{ inputs.apply and results.assign_contact is defined and results.assign_contact.status == 'success' }}"
